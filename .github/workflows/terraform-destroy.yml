@@ -1,0 +1,42 @@
+name: Terraform 3-Tier Destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "destroy" to confirm teardown of all 67 AWS resources'
+        required: true
+
+env:
+  TF_WORKING_DIR: terraform-infra/environments/dev
+  AWS_REGION: ap-south-1
+
+jobs:
+  destroy:
+    name: Destroy 3-Tier Infrastructure
+    if: github.event.inputs.confirm == 'destroy'
+    runs-on: ubuntu-latest
+    environment: prod
+    defaults:
+      run:
+        working-directory: ${{ env.TF_WORKING_DIR }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.11.4
+
+      - name: Terraform Init & Destroy
+        run: |
+          terraform init
+          terraform destroy -auto-approve -lock-timeout=10m
