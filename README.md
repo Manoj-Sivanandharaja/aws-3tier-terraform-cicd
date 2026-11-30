@@ -131,3 +131,21 @@ Access at: http://localhost:3000
 ---
 
 **Stack:** Terraform | Docker | AWS | Node.js | Go | PostgreSQL
+
+## Deployment & Verification
+
+### 1. Automated CI/CD Pipeline & Manual Approval Gate
+![GitHub Actions CI/CD](docs/images/cicd-pipeline.png)
+
+### 2. Multi-AZ VPC Network Topology (8 Subnets, IGW & NAT Gateway)
+![VPC Resource Map](docs/images/vpc-resource-map.jpg)
+
+### 3. Auto Scaling EC2 Fleet & RDS PostgreSQL Database
+![EC2 Instances](docs/images/ec2-instances.jpg)
+![RDS PostgreSQL](docs/images/rds-postgres.jpg)
+
+### 4. End-to-End Live Application (Public ALB → Internal ALB → RDS)
+![Live Goal Tracker App](docs/images/live-app.jpg)
+
+### 5. Automated Infrastructure Teardown (Cost Control)
+![Terraform Destroy](docs/images/cicd-destroy.png)
