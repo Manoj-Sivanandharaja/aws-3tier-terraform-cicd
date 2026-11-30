@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "terraform-infra/**"
+      - ".github/workflows/terraform-cicd.yml"
   pull_request:
     branches: [main]
     paths:
       - "terraform-infra/**"
+      - ".github/workflows/terraform-cicd.yml"
 
 env:
   TF_WORKING_DIR: terraform-infra/environments/dev
@@ -50,12 +52,10 @@ jobs:
           tflint --recursive
 
       - name: Run Trivy IaC Security Scan
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: config
-          scan-ref: terraform-infra
-          exit-code: "0"
-          severity: HIGH,CRITICAL
+        working-directory: ${{ github.workspace }}
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          trivy config --severity HIGH,CRITICAL --exit-code 0 terraform-infra
 
       - name: Terraform Format & Validate
         run: |
