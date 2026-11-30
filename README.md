@@ -40,8 +40,10 @@ allowed_ssh_cidr = "YOUR_IP/32"
 
 frontend_docker_image = "YOUR_USERNAME/goal-tracker-frontend:latest"
 backend_docker_image  = "YOUR_USERNAME/goal-tracker-backend:latest"
-dockerhub_username    = "YOUR_USERNAME"
-dockerhub_password    = "YOUR_DOCKER_TOKEN"
+dockerhub_username    = "" # Leave empty for public Docker Hub images
+# Never store passwords or tokens in .tfvars, Terraform state, or Git.
+# For private registries or sensitive inputs, pass TF_VAR_* via GitHub Actions Secrets
+# or fetch credentials at runtime from AWS Secrets Manager.
 
 # High Availability (optional)
 single_nat_gateway = false  # true = cost optimized, false = HA
