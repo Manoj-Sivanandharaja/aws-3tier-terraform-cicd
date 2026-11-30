@@ -19,7 +19,7 @@ ssh_key_name     = "peer-key"
 allowed_ssh_cidr = "103.196.29.7/32"
 
 # Bastion Configuration
-bastion_instance_type = "t2.micro"
+bastion_instance_type = "t3.micro"
 
 # Frontend ASG Configuration
 frontend_instance_type    = "t3.micro"
@@ -40,7 +40,7 @@ db_engine_version      = "17.7"
 db_name                = "goalsdb"
 db_username            = "postgres"
 db_multi_az            = false # true for high availability
-db_backup_retention    = 7
+db_backup_retention    = 1
 db_skip_final_snapshot = true # false for production
 
 # Docker Hub Configuration
