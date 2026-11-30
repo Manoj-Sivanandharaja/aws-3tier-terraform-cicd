@@ -134,6 +134,21 @@ Access at: http://localhost:3000
 
 **Stack:** Terraform | Docker | AWS | Node.js | Go | PostgreSQL
 
+## End-to-End CI/CD Pipeline
+
+The GitHub Actions workflow (`.github/workflows/terraform-cicd.yml`) automates validation, security scanning, container packaging, infrastructure deployment, and post-deploy verification across **Pull Requests** and **`main` branch pushes**:
+
+| Stage | Trigger | Execution Details |
+| :--- | :--- | :--- |
+| **1. Application Validation & Tests** | PR & `main` | Runs `go vet` / `go test` on the Go backend and dependency/test checks on the Node.js frontend. |
+| **2. Docker Image Build** | PR & `main` | Builds multi-stage images for `goal-tracker-frontend` and `goal-tracker-backend` tagged with the Git commit SHA (`${{ github.sha }}`). |
+| **3. Vulnerability Scanning (IaC & Images)** | PR & `main` | Runs **Aqua Trivy** (`trivy image` and `trivy config`) plus **TFLint** to detect container CVEs and Terraform security misconfigurations. |
+| **4. Image Publishing** | `main` only | Authenticates to Docker Hub via encrypted GitHub Secrets (`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`) and pushes SHA + `latest` tags (skipped on PRs). |
+| **5. Terraform Format, Validate & Plan** | PR & `main` | Enforces `terraform fmt -check`, validates modules, generates a deterministic `tfplan` artifact, and pauses at the **`prod` environment approval gate**. |
+| **6. AWS OIDC Deployment** | `main` (Approved) | Assumes `github-actions-terraform-3tier-role` via GitHub OIDC (short-lived STS tokens, zero static AWS keys) and executes `terraform apply`. |
+| **7. Live Health Verification** | `main` (Post-Apply) | Queries the Public ALB DNS endpoint and polls `/` and `/api/goals` until both return HTTP `200`, verifying Frontend → Internal ALB → Backend → RDS connectivity. |
+| **8. Automated Teardown** | Manual (`workflow_dispatch`) | Dedicated `.github/workflows/terraform-destroy.yml` workflow requires explicit confirmation and `prod` approval to cleanly destroy all 67 AWS resources. |
+
 ## Deployment & Verification
 
 ### 1. Automated CI/CD Pipeline & Manual Approval Gate

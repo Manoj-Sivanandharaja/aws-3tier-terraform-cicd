@@ -1,14 +1,18 @@
-name: Terraform 3-Tier CI/CD
+name: End-to-End 3-Tier CI/CD
 
 on:
   push:
     branches: [main]
     paths:
+      - "frontend/**"
+      - "backend/**"
       - "terraform-infra/**"
       - ".github/workflows/terraform-cicd.yml"
   pull_request:
     branches: [main]
     paths:
+      - "frontend/**"
+      - "backend/**"
       - "terraform-infra/**"
       - ".github/workflows/terraform-cicd.yml"
 
@@ -22,8 +26,59 @@ permissions:
   pull-requests: write
 
 jobs:
+  app-build-and-scan:
+    name: App Validation, Docker Build & Image Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Backend (Go)
+        working-directory: backend
+        run: |
+          if [ -f go.mod ]; then
+            go vet ./...
+            go test ./...
+          fi
+
+      - name: Validate Frontend (Node.js)
+        working-directory: frontend
+        run: |
+          if [ -f package.json ]; then
+            npm ci --ignore-scripts || npm install --ignore-scripts
+            npm test --if-present
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Frontend & Backend Images
+        run: |
+          docker build -t goal-tracker-frontend:${{ github.sha }} ./frontend
+          docker build -t goal-tracker-backend:${{ github.sha }} ./backend
+
+      - name: Install Trivy & Scan Container Images
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          trivy image --severity HIGH,CRITICAL --exit-code 0 goal-tracker-frontend:${{ github.sha }}
+          trivy image --severity HIGH,CRITICAL --exit-code 0 goal-tracker-backend:${{ github.sha }}
+
+      - name: Publish Images to Docker Hub (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && secrets.DOCKERHUB_TOKEN != ''
+        run: |
+          echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
+          docker tag goal-tracker-frontend:${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-frontend:${{ github.sha }}
+          docker tag goal-tracker-frontend:${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-frontend:latest
+          docker tag goal-tracker-backend:${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-backend:${{ github.sha }}
+          docker tag goal-tracker-backend:${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-backend:latest
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-frontend:${{ github.sha }}
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-frontend:latest
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-backend:${{ github.sha }}
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/goal-tracker-backend:latest
+
   plan-and-scan:
     name: Lint, Security Scan & Terraform Plan
+    needs: app-build-and-scan
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,7 +87,7 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Configure AWS Credentials
+      - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
@@ -73,7 +128,7 @@ jobs:
           path: ${{ env.TF_WORKING_DIR }}/tfplan
 
   apply:
-    name: Deploy 3-Tier Infrastructure
+    name: Deploy 3-Tier Infrastructure & Health Check
     needs: plan-and-scan
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -85,7 +140,7 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Configure AWS Credentials
+      - name: Configure AWS Credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
@@ -106,3 +161,20 @@ jobs:
         run: |
           terraform init
           terraform apply -auto-approve -lock-timeout=10m tfplan
+
+      - name: Post-Deploy Health Verification
+        run: |
+          ALB_DNS=$(terraform output -raw alb_dns_name 2>/dev/null || aws elbv2 describe-load-balancers --region $AWS_REGION --names dev-goal-tracker-public-alb --query 'LoadBalancers[0].DNSName' --output text)
+          echo "Verifying Public ALB endpoint: http://$ALB_DNS"
+          for i in $(seq 1 20); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "http://$ALB_DNS/" || true)
+            API_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "http://$ALB_DNS/api/goals" || true)
+            echo "Attempt $i: Frontend HTTP $STATUS | Backend API HTTP $API_STATUS"
+            if [ "$STATUS" = "200" ] && [ "$API_STATUS" = "200" ]; then
+              echo "End-to-end health verification passed!"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Health check timed out waiting for HTTP 200"
+          exit 1
