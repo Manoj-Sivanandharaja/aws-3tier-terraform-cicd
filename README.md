@@ -138,14 +138,14 @@ Access at: http://localhost:3000
 ![GitHub Actions CI/CD](docs/images/cicd-pipeline.png)
 
 ### 2. Multi-AZ VPC Network Topology (8 Subnets, IGW & NAT Gateway)
-![VPC Resource Map](docs/images/vpc-resource-map.jpg)
+![VPC Resource Map](docs/images/vpc-resource-map.png)
 
 ### 3. Auto Scaling EC2 Fleet & RDS PostgreSQL Database
-![EC2 Instances](docs/images/ec2-instances.jpg)
-![RDS PostgreSQL](docs/images/rds-postgres.jpg)
+![EC2 Instances](docs/images/ec2-instances.png)
+![RDS PostgreSQL](docs/images/rds-postgres.png)
 
 ### 4. End-to-End Live Application (Public ALB → Internal ALB → RDS)
-![Live Goal Tracker App](docs/images/live-app.jpg)
+![Live Goal Tracker App](docs/images/live-app.png)
 
 ### 5. Automated Infrastructure Teardown (Cost Control)
 ![Terraform Destroy](docs/images/cicd-destroy.png)
